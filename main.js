@@ -134,7 +134,76 @@ pyrGroup.add(ring2);
 
 scene.add(pyrGroup);
 
-// Анимация
+// === УПРАВЛЕНИЕ ===
+const keys = {};
+addEventListener('keydown', e => keys[e.key.toLowerCase()] = true);
+addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+
+let yaw = 0, pitch = 0, joyX = 0, joyY = 0, joyActive = false, joyId = null;
+const joy = document.getElementById('joystick');
+const stick = document.getElementById('stick');
+
+joy.addEventListener('touchstart', e => {
+  joyActive = true;
+  joyId = e.changedTouches[0].identifier;
+  e.preventDefault();
+}, { passive: false });
+
+joy.addEventListener('touchmove', e => {
+  for (const t of e.changedTouches) {
+    if (t.identifier === joyId) {
+      const r = joy.getBoundingClientRect();
+      let dx = t.clientX - (r.left + r.width / 2);
+      let dy = t.clientY - (r.top + r.height / 2);
+      const max = 35, len = Math.hypot(dx, dy);
+      if (len > max) { dx = dx / len * max; dy = dy / len * max; }
+      stick.style.left = (35 + dx) + 'px';
+      stick.style.top = (35 + dy) + 'px';
+      joyX = dx / max; joyY = dy / max;
+    }
+  }
+  e.preventDefault();
+}, { passive: false });
+
+joy.addEventListener('touchend', e => {
+  for (const t of e.changedTouches) {
+    if (t.identifier === joyId) {
+      joyActive = false; joyId = null;
+      stick.style.left = '35px'; stick.style.top = '35px';
+      joyX = 0; joyY = 0;
+    }
+  }
+}, { passive: false });
+
+let lookId = null, lastX = 0, lastY = 0;
+document.addEventListener('touchstart', e => {
+  for (const t of e.changedTouches) {
+    if (t.identifier !== joyId && t.clientX > innerWidth * 0.35) {
+      lookId = t.identifier;
+      lastX = t.clientX;
+      lastY = t.clientY;
+      break;
+    }
+  }
+}, { passive: false });
+
+document.addEventListener('touchmove', e => {
+  for (const t of e.changedTouches) {
+    if (t.identifier === lookId) {
+      yaw -= (t.clientX - lastX) * 0.005;
+      pitch -= (t.clientY - lastY) * 0.005;
+      pitch = Math.max(-1.2, Math.min(1.2, pitch));
+      lastX = t.clientX;
+      lastY = t.clientY;
+    }
+  }
+}, { passive: false });
+
+document.addEventListener('touchend', e => {
+  for (const t of e.changedTouches) if (t.identifier === lookId) lookId = null;
+}, { passive: false });
+
+// === АНИМАЦИЯ ===
 const clock = new THREE.Clock();
 let time = 0;
 function animate() {
@@ -142,6 +211,24 @@ function animate() {
   const dt = clock.getDelta();
   time += dt;
 
+  // Движение камеры
+  const speed = 5.5 * dt;
+  let mx = 0, mz = 0;
+  if (keys['w'] || keys['arrowup'] || joyY < -0.2) mz -= 1;
+  if (keys['s'] || keys['arrowdown'] || joyY > 0.2) mz += 1;
+  if (keys['a'] || keys['arrowleft'] || joyX < -0.2) mx -= 1;
+  if (keys['d'] || keys['arrowright'] || joyX > 0.2) mx += 1;
+  const len = Math.hypot(mx, mz);
+  if (len > 0) { mx /= len; mz /= len; }
+  const sin = Math.sin(yaw), cos = Math.cos(yaw);
+  camera.position.x += (mx * cos + mz * sin) * speed;
+  camera.position.z += (-mx * sin + mz * cos) * speed;
+  camera.position.y = 1.7;
+  camera.rotation.order = 'YXZ';
+  camera.rotation.y = yaw;
+  camera.rotation.x = pitch;
+
+  // Анимация пирамиды
   tip.material.emissiveIntensity = 2.5 + Math.sin(time * 3) * 1.2;
   ring1.rotation.z = time * 0.5;
   ring2.rotation.z = -time * 0.35;
